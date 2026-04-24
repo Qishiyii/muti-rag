@@ -1,0 +1,14 @@
+[
+    {
+        "type": "text",
+        "text": "Dummy PDF file ",
+        "text_level": 1,
+        "bbox": [
+            92,
+            80,
+            302,
+            103
+        ],
+        "page_idx": 0
+    }
+]

@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bridge Pipeline - PDF Entity Extractor & Knowledge Graph</title>
+
+  <!-- PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+
+  <!-- D3.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #2196F3;
+      --success: #4CAF50;
+      --warning: #FF9800;
+      --danger: #F44336;
+      --bg: #f5f5f5;
+      --panel: #ffffff;
+      --text: #333;
+      --border: #ddd;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, var(--primary), #1976D2);
+      color: white;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+
+    header h1 {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+
+    header p {
+      font-size: 14px;
+      opacity: 0.9;
+    }
+
+    /* Container */
+    .container {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    /* Upload Panel */
+    .upload-panel {
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .drop-zone {
+      border: 2px dashed #ccc;
+      border-radius: 8px;
+      padding: 40px;
+      text-align: center;
+      transition: all 0.3s;
+      cursor: pointer;
+      background: #fafafa;
+    }
+
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--primary);
+      background: rgba(33, 150, 243, 0.05);
+    }
+
+    .drop-zone p {
+      color: #666;
+      margin-bottom: 10px;
+    }
+
+    .drop-zone .hint {
+      font-size: 12px;
+      color: #999;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .btn {
+      padding: 12px 28px;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: #1976D2;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3);
+    }
+
+    .btn-primary:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-secondary {
+      background: #f5f5f5;
+      color: #333;
+      border: 1px solid #ddd;
+    }
+
+    .btn-secondary:hover {
+      background: #eee;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+
+    /* Status Bar */
+    .status-bar {
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-top: 15px;
+      font-size: 13px;
+      display: none;
+    }
+
+    .status-bar.loading {
+      background: #fff3e0;
+      color: #e65100;
+      border: 1px solid #ffcc80;
+    }
+
+    .status-bar.success {
+      background: #e8f5e9;
+      color: #2e7d32;
+      border: 1px solid #a5d6a7;
+    }
+
+    .status-bar.error {
+      background: #ffebee;
+      color: #c62828;
+      border: 1px solid #ef9a9a;
+    }
+
+    /* Main Grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 1024px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .panel-header {
+      font-weight: 600;
+      font-size: 16px;
+      margin-bottom: 15px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .panel-header .count {
+      font-size: 12px;
+      color: #666;
+      background: #f5f5f5;
+      padding: 4px 10px;
+      border-radius: 12px;
+    }
+
+    /* PDF Preview */
+    #pdf-preview {
+      min-height: 400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fafafa;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow: auto;
+    }
+
+    #pdf-preview .placeholder {
+      color: #999;
+      text-align: center;
+    }
+
+    #pdf-preview .placeholder svg {
+      width: 64px;
+      height: 64px;
+      margin-bottom: 10px;
+      opacity: 0.5;
+    }
+
+    #pdf-preview canvas {
+      max-width: 100%;
+    }
+
+    /* Graph Container */
+    #graph-container {
+      width: 100%;
+      height: 500px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fafafa;
+      overflow: hidden;
+    }
+
+    #graph-container svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .graph-placeholder {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #999;
+    }
+
+    .graph-placeholder svg {
+      width: 80px;
+      height: 80px;
+      margin-bottom: 15px;
+      opacity: 0.4;
+    }
+
+    /* Entity List */
+    .entity-section {
+      margin-top: 20px;
+    }
+
+    .entity-section-header {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 10px;
+      color: #666;
+    }
+
+    .entity-list {
+      max-height: 300px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .entity-item {
+      padding: 10px 14px;
+      border-bottom: 1px solid #f5f5f5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.2s;
+    }
+
+    .entity-item:last-child {
+      border-bottom: none;
+    }
+
+    .entity-item:hover {
+      background: #fafafa;
+    }
+
+    .entity-text {
+      font-size: 14px;
+      color: var(--text);
+    }
+
+    .entity-type {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 12px;
+      color: white;
+      font-weight: 500;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-top: 12px;
+      padding: 10px;
+      background: #fafafa;
+      border-radius: 6px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #666;
+    }
+
+    .legend-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.5);
+    }
+
+    /* Stats Panel */
+    .stats-panel {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: var(--panel);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+
+    .stat-card .value {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .stat-card .label {
+      font-size: 12px;
+      color: #666;
+      margin-top: 4px;
+    }
+
+    /* Node styles */
+    .node circle {
+      stroke: #fff;
+      stroke-width: 2px;
+      cursor: grab;
+    }
+
+    .node circle:active {
+      cursor: grabbing;
+    }
+
+    .node text {
+      font-size: 11px;
+      fill: #333;
+      pointer-events: none;
+    }
+
+    .link {
+      stroke: #999;
+      stroke-opacity: 0.6;
+    }
+
+    /* Tooltip */
+    .tooltip {
+      position: absolute;
+      background: rgba(0,0,0,0.8);
+      color: white;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      pointer-events: none;
+      z-index: 1000;
+      display: none;
+    }
+
+    /* URL Input */
+    .url-input-section {
+      margin-top: 15px;
+      padding-top: 15px;
+      border-top: 1px dashed #ddd;
+    }
+
+    .url-input-section label {
+      display: block;
+      font-size: 13px;
+      color: #666;
+      margin-bottom: 8px;
+    }
+
+    .url-input-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    .url-input-group input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    .url-input-group input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    /* Processing indicator */
+    .processing-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(255,255,255,0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+
+    .processing-overlay.active {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid var(--primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .processing-text {
+      margin-top: 20px;
+      font-size: 16px;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PDF Entity Extractor & Knowledge Graph</h1>
+    <p>基于 MinerU + LangExtract Bridge Pipeline</p>
+  </header>
+
+  <div class="container">
+    <!-- Stats Panel -->
+    <div class="stats-panel" id="stats-panel" style="display: none;">
+      <div class="stat-card">
+        <div class="value" id="stat-docs">0</div>
+        <div class="label">文档数</div>
+      </div>
+      <div class="stat-card">
+        <div class="value" id="stat-entities">0</div>
+        <div class="label">实体数</div>
+      </div>
+      <div class="stat-card">
+        <div class="value" id="stat-types">0</div>
+        <div class="label">类型数</div>
+      </div>
+      <div class="stat-card">
+        <div class="value" id="stat-pages">0</div>
+        <div class="label">页数</div>
+      </div>
+    </div>
+
+    <!-- Upload Panel -->
+    <div class="upload-panel">
+      <div class="drop-zone" id="drop-zone">
+        <p>拖拽 PDF 文件到此处，或点击选择文件</p>
+        <span class="hint">支持 PDF 文件，最大 50MB</span>
+      </div>
+      <input type="file" id="file-input" accept=".pdf">
+
+      <div class="button-group">
+        <button class="btn btn-primary" id="process-url-btn">从 URL 解析</button>
+        <button class="btn btn-secondary" id="process-btn" disabled>处理文档</button>
+      </div>
+
+      <div class="url-input-section">
+        <label>或者输入 PDF 公开访问 URL：</label>
+        <div class="url-input-group">
+          <input type="text" id="pdf-url" placeholder="https://example.com/document.pdf">
+        </div>
+      </div>
+
+      <div class="status-bar" id="status-bar"></div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="main-grid">
+      <!-- PDF Preview -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>PDF 预览</span>
+          <span class="count" id="pdf-page-count"></span>
+        </div>
+        <div id="pdf-preview">
+          <div class="placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+              <polyline points="14,2 14,8 20,8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10,9 9,9 8,9"/>
+            </svg>
+            <p>上传 PDF 以预览</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Knowledge Graph -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>知识图谱</span>
+          <span class="count" id="graph-node-count"></span>
+        </div>
+        <div id="graph-container">
+          <div class="graph-placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="3"/>
+              <circle cx="4" cy="6" r="2"/>
+              <circle cx="20" cy="6" r="2"/>
+              <circle cx="4" cy="18" r="2"/>
+              <circle cx="20" cy="18" r="2"/>
+              <line x1="9.5" y1="10" x2="5.5" y2="7"/>
+              <line x1="14.5" y1="10" x2="18.5" y2="7"/>
+              <line x1="9.5" y1="14" x2="5.5" y2="17"/>
+              <line x1="14.5" y1="14" x2="18.5" y2="17"/>
+            </svg>
+            <p>实体抽取后将显示知识图谱</p>
+          </div>
+        </div>
+        <div class="legend" id="legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background: #4CAF50;"></div>
+            <span>公司 (COMPANY)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background: #2196F3;"></div>
+            <span>人物 (PERSON)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background: #FF9800;"></div>
+            <span>地点 (LOCATION)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background: #9C27B0;"></div>
+            <span>年份 (YEAR)</span>
+          </div>
+        </div>
+
+        <!-- Entity List -->
+        <div class="entity-section">
+          <div class="entity-section-header">实体列表</div>
+          <div class="entity-list" id="entity-list">
+            <div class="entity-item">
+              <span class="entity-text" style="color: #999;">暂无实体</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Processing Overlay -->
+  <div class="processing-overlay" id="processing-overlay">
+    <div class="spinner"></div>
+    <div class="processing-text" id="processing-text">处理中...</div>
+  </div>
+
+  <!-- Tooltip -->
+  <div class="tooltip" id="tooltip"></div>
+
+  <script>
+    // =================================================================
+    // Configuration
+    // =================================================================
+    const API_BASE = '';  // Same origin for Flask
+    const POLL_INTERVAL = 3000;  // 3 seconds
+
+    // Entity type colors (from BridgePipeline v1.0 spec)
+    const ENTITY_COLORS = {
+      COMPANY: '#4CAF50',
+      PERSON: '#2196F3',
+      LOCATION: '#FF9800',
+      YEAR: '#9C27B0',
+      default: '#607D8B'
+    };
+
+    // =================================================================
+    // State
+    // =================================================================
+    const state = {
+      pdfFile: null,
+      pdfDoc: null,
+      taskId: null,
+      layoutJson: null,
+      extractions: [],
+      processing: false
+    };
+
+    // =================================================================
+    // DOM Elements
+    // =================================================================
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const processBtn = document.getElementById('process-btn');
+    const processUrlBtn = document.getElementById('process-url-btn');
+    const pdfUrlInput = document.getElementById('pdf-url');
+    const statusBar = document.getElementById('status-bar');
+    const pdfPreview = document.getElementById('pdf-preview');
+    const graphContainer = document.getElementById('graph-container');
+    const entityList = document.getElementById('entity-list');
+    const processingOverlay = document.getElementById('processing-overlay');
+    const processingText = document.getElementById('processing-text');
+
+    // =================================================================
+    // PDF.js Initialization
+    // =================================================================
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    // =================================================================
+    // Event Handlers
+    // =================================================================
+
+    // File drop
+    dropZone.onclick = () => fileInput.click();
+
+    dropZone.ondragover = (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    };
+
+    dropZone.ondragleave = () => {
+      dropZone.classList.remove('dragover');
+    };
+
+    dropZone.ondrop = (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type === 'application/pdf') {
+        handleFileSelect(file);
+      } else {
+        showStatus('请上传 PDF 文件', 'error');
+      }
+    };
+
+    fileInput.onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) handleFileSelect(file);
+    };
+
+    processBtn.onclick = processLocalPDF;
+    processUrlBtn.onclick = processPDFFromURL;
+
+    // =================================================================
+    // Functions
+    // =================================================================
+
+    function handleFileSelect(file) {
+      state.pdfFile = file;
+      state.layoutJson = null;
+      state.extractions = [];
+      processBtn.disabled = false;
+
+      showStatus(`已选择: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`, 'success');
+      renderPDFPreview(file);
+      clearGraph();
+    }
+
+    async function renderPDFPreview(file) {
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        state.pdfDoc = await pdfjsLib.getDocument(arrayBuffer).promise;
+
+        const page = await state.pdfDoc.getPage(1);
+        const scale = 1.5;
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        pdfPreview.innerHTML = '';
+        pdfPreview.appendChild(canvas);
+
+        await page.render({
+          canvasContext: canvas.getContext('2d'),
+          viewport
+        }).promise;
+
+        document.getElementById('pdf-page-count').textContent =
+          `共 ${state.pdfDoc.numPages} 页`;
+
+      } catch (err) {
+        showStatus('PDF 加载失败: ' + err.message, 'error');
+      }
+    }
+
+    async function processLocalPDF() {
+      if (!state.pdfFile || state.processing) return;
+
+      // For local files, we need to upload to a temporary URL
+      // This is a simplified flow - in production, you'd upload to OSS
+      showStatus('本地文件处理需要先上传到公开 URL', 'loading');
+
+      // Use demo URL for testing
+      const demoUrl = 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf';
+      showStatus('使用测试 URL 进行解析...', 'loading');
+
+      await processWithURL(demoUrl);
+    }
+
+    async function processPDFFromURL() {
+      const url = pdfUrlInput.value.trim();
+      if (!url) {
+        showStatus('请输入 PDF URL', 'error');
+        return;
+      }
+
+      if (state.processing) return;
+
+      showStatus('正在解析 PDF...', 'loading');
+      await processWithURL(url);
+    }
+
+    async function processWithURL(url) {
+      state.processing = true;
+      updateProcessingOverlay(true, '正在连接 MinerU API...');
+
+      try {
+        // Step 1: Create MinerU task
+        showStatus('创建解析任务...', 'loading');
+        updateProcessingOverlay(true, '创建解析任务...');
+
+        const createResponse = await fetch(`${API_BASE}/api/mineru/parse`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+
+        if (!createResponse.ok) {
+          throw new Error('创建任务失败');
+        }
+
+        const { task_id } = await createResponse.json();
+        state.taskId = task_id;
+        showStatus(`任务已创建: ${task_id.substring(0, 8)}...`, 'loading');
+
+        // Step 2: Poll for completion
+        updateProcessingOverlay(true, '等待 MinerU 解析完成...');
+        let taskData;
+
+        while (true) {
+          await sleep(POLL_INTERVAL);
+
+          const statusResponse = await fetch(`${API_BASE}/api/mineru/status/${task_id}`);
+          const statusData = await statusResponse.json();
+
+          if (statusData.state === 'done') {
+            taskData = statusData;
+            break;
+          } else if (statusData.state === 'failed') {
+            throw new Error('解析失败');
+          }
+
+          updateProcessingOverlay(true, `解析中... ${statusData.progress?.extracted_pages || 0}/${statusData.progress?.total_pages || '?'} 页`);
+          showStatus(`解析进度: ${statusData.progress?.extracted_pages || 0}/${statusData.progress?.total_pages || '?'} 页`, 'loading');
+        }
+
+        // Step 3: Get result (download and parse layout.json from zip)
+        updateProcessingOverlay(true, '下载解析结果...');
+        showStatus('下载解析结果...', 'loading');
+
+        const resultResponse = await fetch(`${API_BASE}/api/mineru/result`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ full_zip_url: taskData.full_zip_url })
+        });
+
+        if (!resultResponse.ok) {
+          throw new Error('获取结果失败');
+        }
+
+        const { layout_json } = await resultResponse.json();
+        state.layoutJson = layout_json;
+
+        // Update stats
+        const totalPages = layout_json.pdf_info?.length || 0;
+        document.getElementById('stat-pages').textContent = totalPages;
+
+        // Step 4: Run LangExtract
+        updateProcessingOverlay(true, '正在提取实体...');
+        showStatus('正在提取实体...', 'loading');
+
+        const extractResponse = await fetch(`${API_BASE}/api/langextract/extract`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            layout_json: layout_json,
+            prompt: 'Extract companies, persons, locations, and years. Also extract CEO and leadership information.',
+            examples: [
+              {
+                text: 'Apple Inc. was founded by Steve Jobs in Cupertino, California in 1976.',
+                extractions: [
+                  { extraction_class: 'COMPANY', extraction_text: 'Apple Inc.' },
+                  { extraction_class: 'PERSON', extraction_text: 'Steve Jobs' },
+                  { extraction_class: 'LOCATION', extraction_text: 'Cupertino, California' },
+                  { extraction_class: 'YEAR', extraction_text: '1976' }
+                ]
+              }
+            ]
+          })
+        });
+
+        if (!extractResponse.ok) {
+          throw new Error('实体抽取失败');
+        }
+
+        const { extractions, stats } = await extractResponse.json();
+        state.extractions = extractions;
+
+        // Update stats
+        document.getElementById('stat-docs').textContent = stats.total_documents;
+        document.getElementById('stat-entities').textContent = extractions.length;
+
+        // Count unique types
+        const types = new Set(extractions.map(e => e.extraction_class));
+        document.getElementById('stat-types').textContent = types.size;
+
+        document.getElementById('stats-panel').style.display = 'grid';
+
+        // Step 5: Render knowledge graph
+        showStatus(`提取完成! 共 ${extractions.length} 个实体`, 'success');
+        renderKnowledgeGraph(extractions);
+        renderEntityList(extractions);
+
+      } catch (err) {
+        showStatus('错误: ' + err.message, 'error');
+        console.error(err);
+      } finally {
+        state.processing = false;
+        updateProcessingOverlay(false);
+        processBtn.disabled = false;
+      }
+    }
+
+    function renderKnowledgeGraph(extractions) {
+      // Clear previous
+      d3.select('#graph-container').selectAll('*').remove();
+
+      if (!extractions || extractions.length === 0) {
+        graphContainer.innerHTML = `
+          <div class="graph-placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="3"/>
+              <circle cx="4" cy="6" r="2"/>
+              <circle cx="20" cy="6" r="2"/>
+              <circle cx="4" cy="18" r="2"/>
+              <circle cx="20" cy="18" r="2"/>
+            </svg>
+            <p>暂无实体数据</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Build graph data
+      const nodes = [];
+      const links = [];
+      const entityMap = new Map();
+
+      // Create nodes from extractions
+      extractions.forEach((ext, idx) => {
+        const text = ext.extraction_text;
+        if (!entityMap.has(text)) {
+          entityMap.set(text, {
+            id: `entity_${nodes.length}`,
+            label: text,
+            type: ext.extraction_class,
+            page_idx: ext.page_idx,
+            pixel_bbox: ext.pixel_bbox,
+            normalized_bbox: ext.normalized_bbox,
+            attributes: ext.attributes || {}
+          });
+          nodes.push(entityMap.get(text));
+        }
+      });
+
+      // Create links based on co-occurrence (same document_id)
+      const byDoc = new Map();
+      extractions.forEach(ext => {
+        const docId = ext.document_id || 'unknown';
+        if (!byDoc.has(docId)) byDoc.set(docId, []);
+        byDoc.get(docId).push(ext);
+      });
+
+      for (const [docId, exts] of byDoc) {
+        for (let i = 0; i < exts.length; i++) {
+          for (let j = i + 1; j < exts.length; j++) {
+            const source = entityMap.get(exts[i].extraction_text);
+            const target = entityMap.get(exts[j].extraction_text);
+            if (source && target && source.id !== target.id) {
+              // Check if link already exists
+              const exists = links.some(l =>
+                (l.source.id === source.id && l.target.id === target.id) ||
+                (l.source.id === target.id && l.target.id === source.id)
+              );
+              if (!exists) {
+                links.push({ source: source.id, target: target.id, type: 'co_occurrence' });
+              }
+            }
+          }
+        }
+      }
+
+      document.getElementById('graph-node-count').textContent = `${nodes.length} 节点, ${links.length} 关系`;
+
+      // D3.js force-directed graph
+      const width = graphContainer.clientWidth;
+      const height = 500;
+
+      const svg = d3.select('#graph-container')
+        .append('svg')
+        .attr('viewBox', `0 0 ${width} ${height}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet');
+
+      // Add zoom
+      const g = svg.append('g');
+
+      svg.call(d3.zoom()
+        .scaleExtent([0.1, 4])
+        .on('zoom', (e) => {
+          g.attr('transform', e.transform);
+        }));
+
+      // Force simulation
+      const simulation = d3.forceSimulation(nodes)
+        .force('link', d3.forceLink(links).id(d => d.id).distance(120))
+        .force('charge', d3.forceManyBody().strength(-300))
+        .force('center', d3.forceCenter(width / 2, height / 2))
+        .force('collision', d3.forceCollide().radius(40));
+
+      // Draw links
+      const link = g.append('g')
+        .selectAll('line')
+        .data(links)
+        .enter()
+        .append('line')
+        .attr('class', 'link')
+        .attr('stroke', '#999')
+        .attr('stroke-opacity', 0.6)
+        .attr('stroke-width', 1.5);
+
+      // Draw nodes
+      const node = g.append('g')
+        .selectAll('g')
+        .data(nodes)
+        .enter()
+        .append('g')
+        .attr('class', 'node');
+
+      // Node circles
+      node.append('circle')
+        .attr('r', 22)
+        .attr('fill', d => ENTITY_COLORS[d.type] || ENTITY_COLORS.default)
+        .attr('stroke', '#fff')
+        .attr('stroke-width', 2)
+        .on('mouseover', function(event, d) {
+          showTooltip(event, `${d.type}: ${d.label}`);
+        })
+        .on('mouseout', hideTooltip)
+        .call(d3.drag()
+          .on('start', (e, d) => {
+            if (!e.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+          })
+          .on('drag', (e, d) => {
+            d.fx = e.x;
+            d.fy = e.y;
+          })
+          .on('end', (e, d) => {
+            if (!e.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+          }));
+
+      // Node labels
+      node.append('text')
+        .attr('dy', 35)
+        .attr('text-anchor', 'middle')
+        .text(d => d.label.length > 15 ? d.label.substring(0, 12) + '...' : d.label)
+        .attr('font-size', '10px')
+        .attr('fill', '#333');
+
+      // Tick
+      simulation.on('tick', () => {
+        link
+          .attr('x1', d => d.source.x)
+          .attr('y1', d => d.source.y)
+          .attr('x2', d => d.target.x)
+          .attr('y2', d => d.target.y);
+
+        node.attr('transform', d => `translate(${d.x},${d.y})`);
+      });
+    }
+
+    function renderEntityList(extractions) {
+      if (!extractions || extractions.length === 0) {
+        entityList.innerHTML = '<div class="entity-item"><span class="entity-text" style="color: #999;">暂无实体</span></div>';
+        return;
+      }
+
+      entityList.innerHTML = extractions.map(ext => `
+        <div class="entity-item">
+          <span class="entity-text">${escapeHtml(ext.extraction_text)}</span>
+          <span class="entity-type" style="background: ${ENTITY_COLORS[ext.extraction_class] || ENTITY_COLORS.default}">
+            ${ext.extraction_class}
+          </span>
+        </div>
+      `).join('');
+    }
+
+    function clearGraph() {
+      d3.select('#graph-container').selectAll('*').remove();
+      graphContainer.innerHTML = `
+        <div class="graph-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="3"/>
+            <circle cx="4" cy="6" r="2"/>
+            <circle cx="20" cy="6" r="2"/>
+            <circle cx="4" cy="18" r="2"/>
+            <circle cx="20" cy="18" r="2"/>
+            <line x1="9.5" y1="10" x2="5.5" y2="7"/>
+            <line x1="14.5" y1="10" x2="18.5" y2="7"/>
+            <line x1="9.5" y1="14" x2="5.5" y2="17"/>
+            <line x1="14.5" y1="14" x2="18.5" y2="17"/>
+          </svg>
+          <p>实体抽取后将显示知识图谱</p>
+        </div>
+      `;
+      entityList.innerHTML = '<div class="entity-item"><span class="entity-text" style="color: #999;">暂无实体</span></div>';
+      document.getElementById('stats-panel').style.display = 'none';
+    }
+
+    function showStatus(message, type) {
+      statusBar.style.display = 'block';
+      statusBar.className = `status-bar ${type}`;
+      statusBar.textContent = message;
+    }
+
+    function updateProcessingOverlay(active, text = '') {
+      if (active) {
+        processingOverlay.classList.add('active');
+        processingText.textContent = text;
+      } else {
+        processingOverlay.classList.remove('active');
+      }
+    }
+
+    function showTooltip(event, text) {
+      const tooltip = document.getElementById('tooltip');
+      tooltip.textContent = text;
+      tooltip.style.display = 'block';
+      tooltip.style.left = (event.pageX + 10) + 'px';
+      tooltip.style.top = (event.pageY - 10) + 'px';
+    }
+
+    function hideTooltip() {
+      document.getElementById('tooltip').style.display = 'none';
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>

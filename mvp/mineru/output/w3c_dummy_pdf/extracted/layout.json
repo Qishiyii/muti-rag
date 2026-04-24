@@ -1,0 +1,86 @@
+{
+    "pdf_info": [
+        {
+            "preproc_blocks": [
+                {
+                    "type": "title",
+                    "bbox": [
+                        55,
+                        68,
+                        180,
+                        87
+                    ],
+                    "lines": [
+                        {
+                            "bbox": [
+                                54,
+                                68,
+                                183,
+                                88
+                            ],
+                            "spans": [
+                                {
+                                    "bbox": [
+                                        54,
+                                        68,
+                                        183,
+                                        88
+                                    ],
+                                    "score": 0.998,
+                                    "content": "Dummy PDF file",
+                                    "type": "text"
+                                }
+                            ],
+                            "index": 0
+                        }
+                    ],
+                    "index": 0
+                }
+            ],
+            "page_idx": 0,
+            "page_size": [
+                595,
+                842
+            ],
+            "discarded_blocks": [],
+            "para_blocks": [
+                {
+                    "type": "title",
+                    "bbox": [
+                        55,
+                        68,
+                        180,
+                        87
+                    ],
+                    "lines": [
+                        {
+                            "bbox": [
+                                54,
+                                68,
+                                183,
+                                88
+                            ],
+                            "spans": [
+                                {
+                                    "bbox": [
+                                        54,
+                                        68,
+                                        183,
+                                        88
+                                    ],
+                                    "score": 0.998,
+                                    "content": "Dummy PDF file",
+                                    "type": "text"
+                                }
+                            ],
+                            "index": 0
+                        }
+                    ],
+                    "index": 0
+                }
+            ]
+        }
+    ],
+    "_backend": "pipeline",
+    "_version_name": "2.7.6"
+}
